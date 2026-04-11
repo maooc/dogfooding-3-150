@@ -1,0 +1,977 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D 粒子系统可视化</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            overflow: hidden;
+            background: #000;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        #canvas-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* 左上角统计信息 */
+        .stats-panel {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.7);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            padding: 15px 20px;
+            color: #fff;
+            z-index: 100;
+            min-width: 180px;
+        }
+
+        .stats-panel h3 {
+            font-size: 14px;
+            color: #00d4ff;
+            margin-bottom: 10px;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+
+        .stat-item {
+            display: flex;
+            justify-content: space-between;
+            margin: 8px 0;
+            font-size: 13px;
+        }
+
+        .stat-label {
+            color: #888;
+        }
+
+        .stat-value {
+            color: #00d4ff;
+            font-weight: bold;
+            font-family: 'Courier New', monospace;
+        }
+
+        /* 右上角控制面板 */
+        .control-panel {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: rgba(0, 0, 0, 0.7);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            padding: 20px;
+            color: #fff;
+            z-index: 100;
+            width: 280px;
+        }
+
+        .control-panel h3 {
+            font-size: 14px;
+            color: #00d4ff;
+            margin-bottom: 20px;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            text-align: center;
+        }
+
+        .control-group {
+            margin-bottom: 20px;
+        }
+
+        .control-label {
+            display: block;
+            font-size: 12px;
+            color: #888;
+            margin-bottom: 10px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        /* 形态切换按钮 */
+        .shape-buttons {
+            display: flex;
+            gap: 8px;
+        }
+
+        .shape-btn {
+            flex: 1;
+            padding: 10px 5px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 8px;
+            color: #fff;
+            font-size: 11px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+        }
+
+        .shape-btn:hover {
+            background: rgba(0, 212, 255, 0.2);
+            border-color: rgba(0, 212, 255, 0.5);
+        }
+
+        .shape-btn.active {
+            background: rgba(0, 212, 255, 0.3);
+            border-color: #00d4ff;
+            box-shadow: 0 0 15px rgba(0, 212, 255, 0.3);
+        }
+
+        /* 滑块样式 */
+        .slider-container {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        input[type="range"] {
+            flex: 1;
+            -webkit-appearance: none;
+            appearance: none;
+            height: 4px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 2px;
+            outline: none;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            background: #00d4ff;
+            border-radius: 50%;
+            cursor: pointer;
+            box-shadow: 0 0 10px rgba(0, 212, 255, 0.5);
+            transition: transform 0.2s;
+        }
+
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+        }
+
+        .slider-value {
+            min-width: 40px;
+            text-align: right;
+            font-size: 12px;
+            color: #00d4ff;
+            font-family: 'Courier New', monospace;
+        }
+
+        /* 颜色主题按钮 */
+        .color-buttons {
+            display: flex;
+            gap: 8px;
+        }
+
+        .color-btn {
+            flex: 1;
+            padding: 12px 5px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-size: 11px;
+            color: #fff;
+            text-transform: uppercase;
+        }
+
+        .color-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 20px rgba(0, 0, 0, 0.3);
+        }
+
+        .color-btn.active {
+            border-color: #fff;
+            box-shadow: 0 0 20px rgba(255, 255, 255, 0.3);
+        }
+
+        .color-btn.cyber {
+            background: linear-gradient(135deg, #00d4ff, #ff00a0);
+        }
+
+        .color-btn.nature {
+            background: linear-gradient(135deg, #00ff88, #00d4ff);
+        }
+
+        .color-btn.fire {
+            background: linear-gradient(135deg, #ff6b35, #f7c59f);
+        }
+
+        /* 交互提示 */
+        .hint {
+            position: fixed;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(255, 255, 255, 0.5);
+            font-size: 13px;
+            text-align: center;
+            pointer-events: none;
+            z-index: 100;
+        }
+
+        .hint span {
+            color: #00d4ff;
+        }
+    </style>
+</head>
+<body>
+    <div id="canvas-container"></div>
+
+    <!-- 统计面板 -->
+    <div class="stats-panel">
+        <h3>系统状态</h3>
+        <div class="stat-item">
+            <span class="stat-label">粒子总数</span>
+            <span class="stat-value" id="particle-count">8000</span>
+        </div>
+        <div class="stat-item">
+            <span class="stat-label">帧率 (FPS)</span>
+            <span class="stat-value" id="fps">60</span>
+        </div>
+        <div class="stat-item">
+            <span class="stat-label">渲染时间</span>
+            <span class="stat-value" id="render-time">0.0ms</span>
+        </div>
+    </div>
+
+    <!-- 控制面板 -->
+    <div class="control-panel">
+        <h3>控制面板</h3>
+
+        <!-- 形态切换 -->
+        <div class="control-group">
+            <label class="control-label">粒子形态</label>
+            <div class="shape-buttons">
+                <button class="shape-btn active" data-shape="galaxy">星系</button>
+                <button class="shape-btn" data-shape="spiral">螺旋</button>
+                <button class="shape-btn" data-shape="crystal">水晶</button>
+            </div>
+        </div>
+
+        <!-- 粒子大小 -->
+        <div class="control-group">
+            <label class="control-label">粒子大小</label>
+            <div class="slider-container">
+                <input type="range" id="size-slider" min="0.5" max="3" step="0.1" value="1.5">
+                <span class="slider-value" id="size-value">1.5</span>
+            </div>
+        </div>
+
+        <!-- 颜色主题 -->
+        <div class="control-group">
+            <label class="control-label">颜色主题</label>
+            <div class="color-buttons">
+                <button class="color-btn cyber active" data-theme="cyber">赛博</button>
+                <button class="color-btn nature" data-theme="nature">自然</button>
+                <button class="color-btn fire" data-theme="fire">火焰</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 交互提示 -->
+    <div class="hint">
+        <span>拖拽鼠标</span> 与粒子交互 · <span>滚轮</span> 缩放视角
+    </div>
+
+    <!-- Three.js 最新版 (动态获取最新版本) -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three/build/three.module.js"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+
+        // ============================================
+        // 着色器代码
+        // ============================================
+
+        // 顶点着色器
+        const vertexShader = `
+            attribute float size;
+            attribute vec3 customColor;
+            attribute float alpha;
+            
+            varying vec3 vColor;
+            varying float vAlpha;
+            
+            void main() {
+                vColor = customColor;
+                vAlpha = alpha;
+                
+                vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+                gl_PointSize = size * (300.0 / -mvPosition.z);
+                gl_Position = projectionMatrix * mvPosition;
+            }
+        `;
+
+        // 片元着色器
+        const fragmentShader = `
+            varying vec3 vColor;
+            varying float vAlpha;
+            
+            void main() {
+                // 创建圆形粒子
+                vec2 coord = gl_PointCoord - vec2(0.5);
+                float dist = length(coord);
+                
+                if (dist > 0.5) discard;
+                
+                // 添加发光效果
+                float glow = 1.0 - (dist * 2.0);
+                glow = pow(glow, 1.5);
+                
+                // 中心更亮
+                float centerGlow = 1.0 - smoothstep(0.0, 0.3, dist);
+                
+                vec3 finalColor = vColor * (glow * 0.8 + centerGlow * 0.5 + 0.2);
+                float finalAlpha = vAlpha * glow;
+                
+                gl_FragColor = vec4(finalColor, finalAlpha);
+            }
+        `;
+
+        // ============================================
+        // 粒子系统类
+        // ============================================
+        class ParticleSystem {
+            constructor() {
+                this.particleCount = 8000;
+                this.currentShape = 'galaxy';
+                this.particleSize = 1.5;
+                this.currentTheme = 'cyber';
+                this.lastFrameTime = performance.now();
+                
+                // 鼠标交互状态
+                this.mouse = new THREE.Vector2();
+                this.raycaster = new THREE.Raycaster();
+                this.mouseWorldPos = new THREE.Vector3();
+                this.isMouseDown = false;
+                this.mousePlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+                
+                // 涟漪效果数据
+                this.ripples = []; // 活跃的涟漪数组
+                this.rippleSpeed = 25; // 涟漪传播速度
+                this.rippleDecay = 0.96; // 涟漪衰减
+                this.rippleStrength = 15; // 涟漪强度
+                
+                // 粒子数据
+                this.positions = new Float32Array(this.particleCount * 3);
+                this.originalPositions = new Float32Array(this.particleCount * 3);
+                this.velocities = new Float32Array(this.particleCount * 3);
+                this.colors = new Float32Array(this.particleCount * 3);
+                this.sizes = new Float32Array(this.particleCount);
+                this.alphas = new Float32Array(this.particleCount);
+                this.randoms = new Float32Array(this.particleCount);
+                
+                // 主题配色
+                this.themes = {
+                    cyber: {
+                        color1: new THREE.Color(0x00d4ff),
+                        color2: new THREE.Color(0xff00a0),
+                        color3: new THREE.Color(0x7000ff),
+                        bg: 0x050510
+                    },
+                    nature: {
+                        color1: new THREE.Color(0x00ff88),
+                        color2: new THREE.Color(0x00d4ff),
+                        color3: new THREE.Color(0x88ff00),
+                        bg: 0x051005
+                    },
+                    fire: {
+                        color1: new THREE.Color(0xff6b35),
+                        color2: new THREE.Color(0xf7c59f),
+                        color3: new THREE.Color(0xff3300),
+                        bg: 0x100505
+                    }
+                };
+                
+                this.init();
+            }
+            
+            init() {
+                this.setupScene();
+                this.setupCamera();
+                this.setupRenderer();
+                this.createParticles();
+                this.setupEvents();
+                this.animate();
+            }
+            
+            setupScene() {
+                this.scene = new THREE.Scene();
+                this.scene.fog = new THREE.FogExp2(this.themes[this.currentTheme].bg, 0.02);
+                this.scene.background = new THREE.Color(this.themes[this.currentTheme].bg);
+            }
+            
+            setupCamera() {
+                this.camera = new THREE.PerspectiveCamera(
+                    75,
+                    window.innerWidth / window.innerHeight,
+                    0.1,
+                    1000
+                );
+                this.camera.position.z = 50;
+            }
+            
+            setupRenderer() {
+                this.renderer = new THREE.WebGLRenderer({
+                    antialias: true,
+                    alpha: true
+                });
+                this.renderer.setSize(window.innerWidth, window.innerHeight);
+                this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+                document.getElementById('canvas-container').appendChild(this.renderer.domElement);
+            }
+            
+            createParticles() {
+                this.generateShape(this.currentShape);
+                
+                // 创建几何体
+                const geometry = new THREE.BufferGeometry();
+                
+                geometry.setAttribute('position', new THREE.BufferAttribute(this.positions, 3));
+                geometry.setAttribute('customColor', new THREE.BufferAttribute(this.colors, 3));
+                geometry.setAttribute('size', new THREE.BufferAttribute(this.sizes, 1));
+                geometry.setAttribute('alpha', new THREE.BufferAttribute(this.alphas, 1));
+                
+                // 创建材质
+                const material = new THREE.ShaderMaterial({
+                    uniforms: {},
+                    vertexShader: vertexShader,
+                    fragmentShader: fragmentShader,
+                    transparent: true,
+                    depthWrite: false,
+                    blending: THREE.AdditiveBlending
+                });
+                
+                this.particleSystem = new THREE.Points(geometry, material);
+                this.scene.add(this.particleSystem);
+            }
+            
+            generateShape(shape) {
+                const theme = this.themes[this.currentTheme];
+                
+                for (let i = 0; i < this.particleCount; i++) {
+                    this.randoms[i] = Math.random();
+                    
+                    let x, y, z;
+                    const progress = i / this.particleCount;
+                    
+                    switch(shape) {
+                        case 'galaxy':
+                            // 星系旋臂形态
+                            const armCount = 3;
+                            const armIndex = i % armCount;
+                            const armOffset = (armIndex / armCount) * Math.PI * 2;
+                            const radius = 5 + Math.pow(progress, 0.7) * 35;
+                            const angle = progress * Math.PI * 8 + armOffset;
+                            const armSpread = (Math.random() - 0.5) * 2;
+                            
+                            x = Math.cos(angle) * radius + armSpread * (radius * 0.1);
+                            y = Math.sin(angle) * radius + armSpread * (radius * 0.1);
+                            z = (Math.random() - 0.5) * 4 * (1 - progress * 0.5);
+                            
+                            // 添加一些随机分布的晕轮粒子
+                            if (Math.random() > 0.85) {
+                                const haloRadius = 30 + Math.random() * 20;
+                                const haloAngle = Math.random() * Math.PI * 2;
+                                x = Math.cos(haloAngle) * haloRadius;
+                                y = Math.sin(haloAngle) * haloRadius;
+                                z = (Math.random() - 0.5) * 10;
+                            }
+                            break;
+                            
+                        case 'spiral':
+                            // 双螺旋结构
+                            const spiralTurns = 6;
+                            const t = progress * Math.PI * 2 * spiralTurns;
+                            const spiralRadius = 2 + progress * 25;
+                            const spiralHeight = (progress - 0.5) * 40;
+                            const spiralSpread = 1 + progress * 2;
+                            
+                            // 双螺旋
+                            const spiralOffset = (i % 2 === 0) ? 0 : Math.PI;
+                            x = Math.cos(t + spiralOffset) * spiralRadius + (Math.random() - 0.5) * spiralSpread;
+                            y = spiralHeight + (Math.random() - 0.5) * spiralSpread;
+                            z = Math.sin(t + spiralOffset) * spiralRadius + (Math.random() - 0.5) * spiralSpread;
+                            break;
+                            
+                        case 'crystal':
+                            // 二十面体水晶结构
+                            const phi = Math.acos(-1 + (2 * i) / this.particleCount);
+                            const theta = Math.PI * (1 + Math.sqrt(5)) * i;
+                            const crystalRadius = 20 + Math.sin(progress * Math.PI * 3) * 8;
+                            
+                            x = crystalRadius * Math.sin(phi) * Math.cos(theta);
+                            y = crystalRadius * Math.sin(phi) * Math.sin(theta);
+                            z = crystalRadius * Math.cos(phi);
+                            
+                            // 添加内部结构
+                            if (Math.random() > 0.7) {
+                                const innerRadius = crystalRadius * 0.3 + Math.random() * crystalRadius * 0.4;
+                                x = innerRadius * Math.sin(phi) * Math.cos(theta + Math.PI);
+                                y = innerRadius * Math.sin(phi) * Math.sin(theta + Math.PI);
+                                z = innerRadius * Math.cos(phi);
+                            }
+                            break;
+                    }
+                    
+                    this.positions[i * 3] = x;
+                    this.positions[i * 3 + 1] = y;
+                    this.positions[i * 3 + 2] = z;
+                    
+                    this.originalPositions[i * 3] = x;
+                    this.originalPositions[i * 3 + 1] = y;
+                    this.originalPositions[i * 3 + 2] = z;
+                    
+                    // 初始化速度
+                    this.velocities[i * 3] = 0;
+                    this.velocities[i * 3 + 1] = 0;
+                    this.velocities[i * 3 + 2] = 0;
+                    
+                    // 设置颜色
+                    const colorMix = Math.random();
+                    const color = new THREE.Color();
+                    
+                    if (colorMix < 0.33) {
+                        color.copy(theme.color1);
+                    } else if (colorMix < 0.66) {
+                        color.copy(theme.color2);
+                    } else {
+                        color.copy(theme.color3);
+                    }
+                    
+                    // 根据距离调整亮度
+                    const dist = Math.sqrt(x * x + y * y + z * z);
+                    const brightness = 0.5 + Math.random() * 0.5;
+                    color.multiplyScalar(brightness);
+                    
+                    this.colors[i * 3] = color.r;
+                    this.colors[i * 3 + 1] = color.g;
+                    this.colors[i * 3 + 2] = color.b;
+                    
+                    // 设置大小
+                    this.sizes[i] = this.particleSize * (0.5 + Math.random() * 0.8);
+                    
+                    // 设置透明度
+                    this.alphas[i] = 0.4 + Math.random() * 0.6;
+                }
+            }
+            
+            setupEvents() {
+                // 窗口大小调整
+                window.addEventListener('resize', () => {
+                    this.camera.aspect = window.innerWidth / window.innerHeight;
+                    this.camera.updateProjectionMatrix();
+                    this.renderer.setSize(window.innerWidth, window.innerHeight);
+                });
+                
+                // 鼠标移动时更新位置和创建涟漪
+                window.addEventListener('mousemove', (e) => {
+                    this.mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+                    this.mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+                    
+                    // 计算鼠标在3D空间中的位置
+                    this.raycaster.setFromCamera(this.mouse, this.camera);
+                    const target = new THREE.Vector3();
+                    this.raycaster.ray.intersectPlane(this.mousePlane, target);
+                    this.mouseWorldPos.copy(target);
+                    
+                    // 拖拽时持续创建涟漪
+                    if (this.isMouseDown && this.ripples.length < 5) {
+                        const lastRipple = this.ripples[this.ripples.length - 1];
+                        if (!lastRipple || lastRipple.age > 0.05) {
+                            this.createRipple();
+                        }
+                    }
+                });
+                
+                // 鼠标按下/释放 - 创建涟漪
+                window.addEventListener('mousedown', (e) => {
+                    this.isMouseDown = true;
+                    this.createRipple();
+                });
+                
+                window.addEventListener('mouseup', () => {
+                    this.isMouseDown = false;
+                });
+                
+                // 鼠标离开窗口时重置状态
+                window.addEventListener('mouseleave', () => {
+                    this.isMouseDown = false;
+                });
+                
+                // 滚轮缩放
+                window.addEventListener('wheel', (e) => {
+                    this.camera.position.z += e.deltaY * 0.05;
+                    this.camera.position.z = Math.max(10, Math.min(100, this.camera.position.z));
+                });
+                
+                // 触摸支持
+                window.addEventListener('touchstart', (e) => {
+                    this.isMouseDown = true;
+                    // 更新触摸位置
+                    if (e.touches.length > 0) {
+                        this.mouse.x = (e.touches[0].clientX / window.innerWidth) * 2 - 1;
+                        this.mouse.y = -(e.touches[0].clientY / window.innerHeight) * 2 + 1;
+                        
+                        this.raycaster.setFromCamera(this.mouse, this.camera);
+                        const target = new THREE.Vector3();
+                        this.raycaster.ray.intersectPlane(this.mousePlane, target);
+                        this.mouseWorldPos.copy(target);
+                        this.createRipple();
+                    }
+                }, { passive: true });
+                
+                window.addEventListener('touchend', () => {
+                    this.isMouseDown = false;
+                });
+                
+                window.addEventListener('touchcancel', () => {
+                    this.isMouseDown = false;
+                });
+                
+                window.addEventListener('touchmove', (e) => {
+                    if (e.touches.length > 0) {
+                        this.mouse.x = (e.touches[0].clientX / window.innerWidth) * 2 - 1;
+                        this.mouse.y = -(e.touches[0].clientY / window.innerHeight) * 2 + 1;
+                        
+                        this.raycaster.setFromCamera(this.mouse, this.camera);
+                        const target = new THREE.Vector3();
+                        this.raycaster.ray.intersectPlane(this.mousePlane, target);
+                        this.mouseWorldPos.copy(target);
+                        
+                        // 触摸拖拽时创建涟漪
+                        if (this.isMouseDown && this.ripples.length < 5) {
+                            const lastRipple = this.ripples[this.ripples.length - 1];
+                            if (!lastRipple || lastRipple.age > 0.05) {
+                                this.createRipple();
+                            }
+                        }
+                    }
+                }, { passive: true });
+                
+                // 窗口失去焦点时重置所有交互状态
+                window.addEventListener('blur', () => {
+                    this.isMouseDown = false;
+                });
+                
+                // 防止页面切换/隐藏时状态异常
+                document.addEventListener('visibilitychange', () => {
+                    if (document.hidden) {
+                        this.isMouseDown = false;
+                    }
+                });
+            }
+            
+            createRipple() {
+                this.ripples.push({
+                    x: this.mouseWorldPos.x,
+                    y: this.mouseWorldPos.y,
+                    z: this.mouseWorldPos.z,
+                    radius: 0,
+                    strength: this.rippleStrength,
+                    age: 0
+                });
+            }
+            
+            updateParticles(deltaTime) {
+                const positions = this.particleSystem.geometry.attributes.position.array;
+                const time = Date.now() * 0.001;
+                
+                // 更新涟漪
+                for (let r = this.ripples.length - 1; r >= 0; r--) {
+                    const ripple = this.ripples[r];
+                    ripple.radius += this.rippleSpeed * deltaTime;
+                    ripple.strength *= this.rippleDecay;
+                    ripple.age += deltaTime;
+                    
+                    // 移除衰减完的涟漪
+                    if (ripple.strength < 0.1 || ripple.radius > 50) {
+                        this.ripples.splice(r, 1);
+                    }
+                }
+                
+                // 鼠标直接影响的半径
+                const mouseInfluenceRadius = 8;
+                const mouseInfluenceRadiusSq = mouseInfluenceRadius * mouseInfluenceRadius;
+                const mouseRepelForce = this.isMouseDown ? 120 : 0;
+                
+                for (let i = 0; i < this.particleCount; i++) {
+                    const idx = i * 3;
+                    
+                    let x = positions[idx];
+                    let y = positions[idx + 1];
+                    let z = positions[idx + 2];
+                    
+                    // 计算到原位置的距离（弹性恢复）
+                    const origX = this.originalPositions[idx];
+                    const origY = this.originalPositions[idx + 1];
+                    const origZ = this.originalPositions[idx + 2];
+                    
+                    // 动态演变效果
+                    let evolutionX = 0, evolutionY = 0, evolutionZ = 0;
+                    
+                    if (this.currentShape === 'galaxy') {
+                        // 星系缓慢旋转
+                        const angle = time * 0.1 * (1 - i / this.particleCount * 0.5);
+                        const cosA = Math.cos(angle);
+                        const sinA = Math.sin(angle);
+                        evolutionX = origX * cosA - origY * sinA - origX;
+                        evolutionY = origX * sinA + origY * cosA - origY;
+                    } else if (this.currentShape === 'spiral') {
+                        // 螺旋上下波动
+                        evolutionY = Math.sin(time + origX * 0.1) * 2;
+                    } else if (this.currentShape === 'crystal') {
+                        // 水晶呼吸效果
+                        const breathe = 1 + Math.sin(time * 0.5) * 0.05;
+                        evolutionX = origX * breathe - origX;
+                        evolutionY = origY * breathe - origY;
+                        evolutionZ = origZ * breathe - origZ;
+                    }
+                    
+                    // 弹性恢复力
+                    const springStrength = 2;
+                    this.velocities[idx] += (origX + evolutionX - x) * springStrength * deltaTime;
+                    this.velocities[idx + 1] += (origY + evolutionY - y) * springStrength * deltaTime;
+                    this.velocities[idx + 2] += (origZ + evolutionZ - z) * springStrength * deltaTime;
+                    
+                    // ========== 涟漪效果 ==========
+                    for (let r = 0; r < this.ripples.length; r++) {
+                        const ripple = this.ripples[r];
+                        const dx = x - ripple.x;
+                        const dy = y - ripple.y;
+                        const dz = z - ripple.z;
+                        const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                        
+                        // 涟漪波前宽度
+                        const waveWidth = 3;
+                        const distFromWaveFront = Math.abs(dist - ripple.radius);
+                        
+                        // 粒子在涟漪波前附近时受到力
+                        if (distFromWaveFront < waveWidth && dist > 0.1) {
+                            // 涟漪强度随距离衰减
+                            const rippleFactor = 1 - (distFromWaveFront / waveWidth);
+                            const rippleForce = rippleFactor * ripple.strength * deltaTime;
+                            
+                            // 涟漪力：从波前向外推（垂直于波前方向）
+                            const nx = dx / dist;
+                            const ny = dy / dist;
+                            const nz = dz / dist;
+                            
+                            // 添加波动效果 - 使用正弦波模拟涟漪
+                            const wavePhase = (dist - ripple.radius) * 0.5;
+                            const waveForce = Math.sin(wavePhase) * rippleForce;
+                            
+                            this.velocities[idx] += nx * waveForce;
+                            this.velocities[idx + 1] += ny * waveForce;
+                            this.velocities[idx + 2] += nz * waveForce;
+                            
+                            // 添加切向扰动，使涟漪更有动感
+                            const tangentForce = rippleForce * 0.3;
+                            this.velocities[idx] += (Math.random() - 0.5) * tangentForce;
+                            this.velocities[idx + 1] += (Math.random() - 0.5) * tangentForce;
+                            this.velocities[idx + 2] += (Math.random() - 0.5) * tangentForce;
+                        }
+                    }
+                    
+                    // ========== 鼠标直接交互（中心排斥） ==========
+                    const mdx = x - this.mouseWorldPos.x;
+                    const mdy = y - this.mouseWorldPos.y;
+                    const mdz = z - this.mouseWorldPos.z;
+                    const mouseDistSq = mdx * mdx + mdy * mdy + mdz * mdz;
+                    
+                    if (mouseDistSq < mouseInfluenceRadiusSq && mouseDistSq > 0.1) {
+                        const mouseDist = Math.sqrt(mouseDistSq);
+                        const force = (1 - mouseDist / mouseInfluenceRadius) * mouseRepelForce * deltaTime;
+                        
+                        this.velocities[idx] += (mdx / mouseDist) * force;
+                        this.velocities[idx + 1] += (mdy / mouseDist) * force;
+                        this.velocities[idx + 2] += (mdz / mouseDist) * force;
+                    }
+                    
+                    // 阻尼
+                    const damping = 0.94;
+                    this.velocities[idx] *= damping;
+                    this.velocities[idx + 1] *= damping;
+                    this.velocities[idx + 2] *= damping;
+                    
+                    // 更新位置
+                    positions[idx] += this.velocities[idx] * deltaTime;
+                    positions[idx + 1] += this.velocities[idx + 1] * deltaTime;
+                    positions[idx + 2] += this.velocities[idx + 2] * deltaTime;
+                }
+                
+                this.particleSystem.geometry.attributes.position.needsUpdate = true;
+            }
+            
+            updateStats() {
+                // FPS 计算在动画循环中
+            }
+            
+            changeShape(shape) {
+                if (this.currentShape === shape) return;
+                this.currentShape = shape;
+                
+                // 重新生成粒子位置
+                this.generateShape(shape);
+                
+                // 更新几何体属性
+                this.particleSystem.geometry.attributes.position.array.set(this.positions);
+                this.particleSystem.geometry.attributes.customColor.array.set(this.colors);
+                this.particleSystem.geometry.attributes.size.array.set(this.sizes);
+                
+                this.particleSystem.geometry.attributes.position.needsUpdate = true;
+                this.particleSystem.geometry.attributes.customColor.needsUpdate = true;
+                this.particleSystem.geometry.attributes.size.needsUpdate = true;
+            }
+            
+            changeSize(size) {
+                this.particleSize = size;
+                for (let i = 0; i < this.particleCount; i++) {
+                    this.sizes[i] = size * (0.5 + this.randoms[i] * 0.8);
+                }
+                this.particleSystem.geometry.attributes.size.needsUpdate = true;
+            }
+            
+            changeTheme(theme) {
+                if (this.currentTheme === theme) return;
+                this.currentTheme = theme;
+                
+                // 更新背景
+                const themeData = this.themes[theme];
+                this.scene.background = new THREE.Color(themeData.bg);
+                this.scene.fog.color = new THREE.Color(themeData.bg);
+                
+                // 重新生成颜色
+                this.generateShape(this.currentShape);
+                this.particleSystem.geometry.attributes.customColor.array.set(this.colors);
+                this.particleSystem.geometry.attributes.customColor.needsUpdate = true;
+            }
+            
+            animate() {
+                requestAnimationFrame(() => this.animate());
+                
+                const now = performance.now();
+                const deltaTime = Math.min((now - this.lastFrameTime) / 1000, 0.1) || 0.016;
+                this.lastFrameTime = now;
+                
+                this.updateParticles(deltaTime);
+                
+                // 缓慢旋转整个粒子系统
+                this.particleSystem.rotation.y += 0.0005;
+                this.particleSystem.rotation.x = Math.sin(now * 0.0002) * 0.1;
+                
+                this.renderer.render(this.scene, this.camera);
+                
+                // 更新 FPS
+                if (fpsCounter) fpsCounter.update();
+            }
+        }
+
+        // ============================================
+        // FPS 统计 - 真实帧率计算
+        // ============================================
+        class FPSCounter {
+            constructor() {
+                this.frameCount = 0;
+                this.lastTime = performance.now();
+                this.fps = 60;
+                this.frameTimes = [];
+                this.maxFrameTimeSamples = 30;
+            }
+            
+            update() {
+                const now = performance.now();
+                const delta = now - this.lastTime;
+                this.frameCount++;
+                
+                // 记录帧时间用于计算平均帧率
+                this.frameTimes.push(delta);
+                if (this.frameTimes.length > this.maxFrameTimeSamples) {
+                    this.frameTimes.shift();
+                }
+                
+                // 每秒更新一次显示
+                if (delta >= 1000) {
+                    this.fps = Math.round(this.frameCount * 1000 / delta);
+                    this.frameCount = 0;
+                    this.lastTime = now;
+                    document.getElementById('fps').textContent = this.fps;
+                }
+                
+                // 计算平均渲染时间
+                const avgFrameTime = this.frameTimes.reduce((a, b) => a + b, 0) / this.frameTimes.length;
+                document.getElementById('render-time').textContent = avgFrameTime.toFixed(1) + 'ms';
+            }
+        }
+
+        // ============================================
+        // 初始化
+        // ============================================
+        let particleSystem;
+        let fpsCounter;
+
+        function init() {
+            particleSystem = new ParticleSystem();
+            fpsCounter = new FPSCounter();
+            
+            // UI 事件绑定
+            setupUI();
+        }
+
+        function setupUI() {
+            // 形态切换
+            document.querySelectorAll('.shape-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    document.querySelectorAll('.shape-btn').forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+                    particleSystem.changeShape(btn.dataset.shape);
+                });
+            });
+            
+            // 粒子大小
+            const sizeSlider = document.getElementById('size-slider');
+            const sizeValue = document.getElementById('size-value');
+            sizeSlider.addEventListener('input', () => {
+                const size = parseFloat(sizeSlider.value);
+                sizeValue.textContent = size.toFixed(1);
+                particleSystem.changeSize(size);
+            });
+            
+            // 颜色主题
+            document.querySelectorAll('.color-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    document.querySelectorAll('.color-btn').forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+                    particleSystem.changeTheme(btn.dataset.theme);
+                });
+            });
+        }
+
+        // 启动
+        init();
+    </script>
+</body>
+</html>
