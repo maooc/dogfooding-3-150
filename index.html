@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Three.js 交互式 3D 粒子系统</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            overflow: hidden;
+            background: #000;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        canvas {
+            display: block;
+        }
+
+        .hud {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            color: #00ffff;
+            font-size: 14px;
+            background: rgba(0, 0, 0, 0.6);
+            padding: 15px 20px;
+            border-radius: 10px;
+            border: 1px solid rgba(0, 255, 255, 0.3);
+            backdrop-filter: blur(10px);
+            z-index: 100;
+            min-width: 160px;
+        }
+
+        .hud-item {
+            margin: 8px 0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .hud-label {
+            color: rgba(255, 255, 255, 0.7);
+        }
+
+        .hud-value {
+            font-weight: bold;
+            font-family: 'Courier New', monospace;
+        }
+
+        .control-panel {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: rgba(0, 0, 0, 0.75);
+            padding: 20px;
+            border-radius: 15px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(15px);
+            z-index: 100;
+            width: 280px;
+        }
+
+        .panel-title {
+            color: #fff;
+            font-size: 18px;
+            font-weight: 600;
+            margin-bottom: 20px;
+            text-align: center;
+            letter-spacing: 2px;
+            background: linear-gradient(90deg, #00ffff, #ff00ff);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .control-group {
+            margin-bottom: 20px;
+        }
+
+        .control-label {
+            color: rgba(255, 255, 255, 0.8);
+            font-size: 12px;
+            margin-bottom: 8px;
+            display: block;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .btn-group {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+        }
+
+        .btn {
+            padding: 10px 8px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 11px;
+            font-weight: 500;
+            transition: all 0.3s ease;
+            background: rgba(255, 255, 255, 0.1);
+            color: #fff;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .btn:hover {
+            background: rgba(255, 255, 255, 0.2);
+            transform: translateY(-2px);
+        }
+
+        .btn.active {
+            background: linear-gradient(135deg, #00ffff, #0088ff);
+            border-color: transparent;
+            box-shadow: 0 4px 15px rgba(0, 255, 255, 0.4);
+        }
+
+        .color-btn.cyber {
+            background: linear-gradient(135deg, #00ffff, #ff00ff);
+        }
+
+        .color-btn.fire {
+            background: linear-gradient(135deg, #ff6600, #ff0066);
+        }
+
+        .color-btn.nature {
+            background: linear-gradient(135deg, #00ff88, #00aaff);
+        }
+
+        .color-btn.active {
+            box-shadow: 0 0 20px currentColor;
+        }
+
+        .slider-container {
+            position: relative;
+        }
+
+        .slider {
+            width: 100%;
+            height: 6px;
+            -webkit-appearance: none;
+            appearance: none;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 3px;
+            outline: none;
+            cursor: pointer;
+        }
+
+        .slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #00ffff, #0088ff);
+            cursor: pointer;
+            box-shadow: 0 0 10px rgba(0, 255, 255, 0.5);
+            transition: transform 0.2s;
+        }
+
+        .slider::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+        }
+
+        .slider-value {
+            position: absolute;
+            right: 0;
+            top: -20px;
+            color: #00ffff;
+            font-size: 12px;
+            font-family: 'Courier New', monospace;
+        }
+
+        .hint {
+            position: fixed;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(255, 255, 255, 0.5);
+            font-size: 13px;
+            text-align: center;
+            z-index: 100;
+        }
+    </style>
+</head>
+<body>
+    <div class="hud">
+        <div class="hud-item">
+            <span class="hud-label">粒子数量</span>
+            <span class="hud-value" id="particleCount">0</span>
+        </div>
+        <div class="hud-item">
+            <span class="hud-label">帧率</span>
+            <span class="hud-value" id="fps">0 FPS</span>
+        </div>
+    </div>
+
+    <div class="control-panel">
+        <div class="panel-title">粒子控制面板</div>
+        
+        <div class="control-group">
+            <span class="control-label">粒子形态</span>
+            <div class="btn-group">
+                <button class="btn active" data-shape="spiral">螺旋</button>
+                <button class="btn" data-shape="galaxy">星系</button>
+                <button class="btn" data-shape="crystal">水晶</button>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <span class="control-label">粒子大小</span>
+            <div class="slider-container">
+                <span class="slider-value" id="sizeValue">1.0</span>
+                <input type="range" class="slider" id="sizeSlider" min="0.1" max="3" step="0.1" value="1">
+            </div>
+        </div>
+
+        <div class="control-group">
+            <span class="control-label">颜色主题</span>
+            <div class="btn-group">
+                <button class="btn color-btn cyber active" data-theme="cyber"></button>
+                <button class="btn color-btn fire" data-theme="fire"></button>
+                <button class="btn color-btn nature" data-theme="nature"></button>
+            </div>
+        </div>
+    </div>
+
+    <div class="hint">点击并拖拽鼠标与粒子交互，产生吸引/排斥效果</div>
+
+    <script type="x-shader/x-vertex" id="vertexShader">
+        attribute vec3 aTarget;
+        attribute float aSize;
+        attribute vec3 aColor;
+        attribute float aIndex;
+        
+        uniform float uTime;
+        uniform float uSize;
+        uniform vec3 uMouse3D;
+        uniform float uMouseStrength;
+        uniform float uTransition;
+        uniform float uClickTime;
+        
+        varying vec3 vColor;
+        varying float vAlpha;
+        
+        vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+        vec4 mod289(vec4 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+        vec4 permute(vec4 x) { return mod289(((x*34.0)+1.0)*x); }
+        vec4 taylorInvSqrt(vec4 r) { return 1.79284291400159 - 0.85373472095314 * r; }
+        
+        float snoise(vec3 v) {
+            const vec2 C = vec2(1.0/6.0, 1.0/3.0);
+            const vec4 D = vec4(0.0, 0.5, 1.0, 2.0);
+            
+            vec3 i  = floor(v + dot(v, C.yyy));
+            vec3 x0 = v - i + dot(i, C.xxx);
+            
+            vec3 g = step(x0.yzx, x0.xyz);
+            vec3 l = 1.0 - g;
+            vec3 i1 = min(g.xyz, l.zxy);
+            vec3 i2 = max(g.xyz, l.zxy);
+            
+            vec3 x1 = x0 - i1 + C.xxx;
+            vec3 x2 = x0 - i2 + C.yyy;
+            vec3 x3 = x0 - D.yyy;
+            
+            i = mod289(i);
+            vec4 p = permute(permute(permute(
+                i.z + vec4(0.0, i1.z, i2.z, 1.0))
+                + i.y + vec4(0.0, i1.y, i2.y, 1.0))
+                + i.x + vec4(0.0, i1.x, i2.x, 1.0));
+                
+            float n_ = 0.142857142857;
+            vec3 ns = n_ * D.wyz - D.xzx;
+            
+            vec4 j = p - 49.0 * floor(p * ns.z * ns.z);
+            
+            vec4 x_ = floor(j * ns.z);
+            vec4 y_ = floor(j - 7.0 * x_);
+            
+            vec4 x = x_ *ns.x + ns.yyyy;
+            vec4 y = y_ *ns.x + ns.yyyy;
+            vec4 h = 1.0 - abs(x) - abs(y);
+            
+            vec4 b0 = vec4(x.xy, y.xy);
+            vec4 b1 = vec4(x.zw, y.zw);
+            
+            vec4 s0 = floor(b0)*2.0 + 1.0;
+            vec4 s1 = floor(b1)*2.0 + 1.0;
+            vec4 sh = -step(h, vec4(0.0));
+            
+            vec4 a0 = b0.xzyw + s0.xzyw*sh.xxyy;
+            vec4 a1 = b1.xzyw + s1.xzyw*sh.zzww;
+            
+            vec3 p0 = vec3(a0.xy, h.x);
+            vec3 p1 = vec3(a0.zw, h.y);
+            vec3 p2 = vec3(a1.xy, h.z);
+            vec3 p3 = vec3(a1.zw, h.w);
+            
+            vec4 norm = taylorInvSqrt(vec4(dot(p0,p0), dot(p1,p1), dot(p2,p2), dot(p3,p3)));
+            p0 *= norm.x;
+            p1 *= norm.y;
+            p2 *= norm.z;
+            p3 *= norm.w;
+            
+            vec4 m = max(0.6 - vec4(dot(x0,x0), dot(x1,x1), dot(x2,x2), dot(x3,x3)), 0.0);
+            m = m * m;
+            return 42.0 * dot(m*m, vec4(dot(p0,x0), dot(p1,x1), dot(p2,x2), dot(p3,x3)));
+        }
+        
+        void main() {
+            vColor = aColor;
+            
+            vec3 pos = position;
+            vec3 target = aTarget;
+            
+            float noise = snoise(vec3(target.xy * 0.5 + uTime * 0.1, target.z * 0.3));
+            target += noise * 0.02;
+            
+            pos = mix(pos, target, uTransition);
+            
+            vec3 mouseDir = pos.xyz - uMouse3D;
+            float mouseDist = length(mouseDir);
+            
+            float repelStrength = uMouseStrength * 2.0;
+            float repelRadius = 2.0;
+            float repelFalloff = max(0.0, 1.0 - mouseDist / repelRadius);
+            repelFalloff = repelFalloff * repelFalloff;
+            
+            if (mouseDist > 0.001 && repelFalloff > 0.0) {
+                pos += normalize(mouseDir) * repelFalloff * repelStrength;
+            }
+            
+            float rippleWave = 0.0;
+            for (int i = 0; i < 3; i++) {
+                float waveOffset = float(i) * 0.33;
+                float waveSpeed = 4.0 + float(i) * 0.8;
+                float wavePhase = mouseDist * 5.0 - uClickTime * waveSpeed + waveOffset;
+                float waveEnvelope = exp(-mouseDist * 0.8 - uClickTime * 0.6);
+                rippleWave += sin(wavePhase) * waveEnvelope * uMouseStrength * 0.2;
+            }
+            
+            if (mouseDist > 0.001) {
+                pos += normalize(mouseDir) * rippleWave;
+            }
+            
+            vAlpha = 0.6 + 0.4 * sin(uTime * 2.0 + aIndex * 0.01);
+            vAlpha += rippleWave * 2.0;
+            
+            vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+            gl_PointSize = aSize * uSize * (300.0 / -mvPosition.z);
+            gl_PointSize *= (1.0 + rippleWave * 3.0);
+            gl_Position = projectionMatrix * mvPosition;
+        }
+    </script>
+
+    <script type="x-shader/x-fragment" id="fragmentShader">
+        varying vec3 vColor;
+        varying float vAlpha;
+        
+        void main() {
+            vec2 center = gl_PointCoord - vec2(0.5);
+            float dist = length(center);
+            
+            if (dist > 0.5) discard;
+            
+            float alpha = smoothstep(0.5, 0.1, dist) * vAlpha;
+            
+            vec3 glow = vColor * (1.0 - dist * 2.0);
+            
+            gl_FragColor = vec4(vColor + glow * 0.5, alpha);
+        }
+    </script>
+
+    <script src="https://unpkg.com/three@latest/build/three.min.js"></script>
+    <script>
+        const PARTICLE_COUNT = 8000;
+        let scene, camera, renderer, particles, raycaster;
+        let currentShape = 'spiral';
+        let currentTheme = 'cyber';
+        let particleSize = 1.0;
+        let mouse = { x: 0, y: 0 };
+        let mouse3D = new THREE.Vector3();
+        let mouseStrength = 0;
+        let isMouseDown = false;
+        let clickStartTime = 0;
+        let frameCount = 0;
+        let lastTime = performance.now();
+        
+        const colorThemes = {
+            cyber: [
+                new THREE.Color(0x00ffff),
+                new THREE.Color(0xff00ff),
+                new THREE.Color(0x0088ff),
+                new THREE.Color(0x8800ff)
+            ],
+            fire: [
+                new THREE.Color(0xff6600),
+                new THREE.Color(0xff0066),
+                new THREE.Color(0xffaa00),
+                new THREE.Color(0xff3300)
+            ],
+            nature: [
+                new THREE.Color(0x00ff88),
+                new THREE.Color(0x00aaff),
+                new THREE.Color(0x88ff00),
+                new THREE.Color(0x00ffcc)
+            ]
+        };
+
+        function init() {
+            scene = new THREE.Scene();
+            
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.z = 5;
+            
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            document.body.appendChild(renderer.domElement);
+            
+            raycaster = new THREE.Raycaster();
+            
+            createParticles();
+            setupEventListeners();
+            updateHUD();
+            animate();
+        }
+        
+        function updateMouse3D() {
+            raycaster.setFromCamera(mouse, camera);
+            const planeZ = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+            raycaster.ray.intersectPlane(planeZ, mouse3D);
+        }
+
+        function createParticles() {
+            const geometry = new THREE.BufferGeometry();
+            
+            const positions = new Float32Array(PARTICLE_COUNT * 3);
+            const targets = new Float32Array(PARTICLE_COUNT * 3);
+            const colors = new Float32Array(PARTICLE_COUNT * 3);
+            const sizes = new Float32Array(PARTICLE_COUNT);
+            const indices = new Float32Array(PARTICLE_COUNT);
+            
+            calculateShapePositions(targets, currentShape);
+            applyColorTheme(colors, currentTheme);
+            
+            for (let i = 0; i < PARTICLE_COUNT; i++) {
+                const i3 = i * 3;
+                positions[i3] = (Math.random() - 0.5) * 0.1;
+                positions[i3 + 1] = (Math.random() - 0.5) * 0.1;
+                positions[i3 + 2] = (Math.random() - 0.5) * 0.1;
+                sizes[i] = Math.random() * 0.5 + 0.5;
+                indices[i] = i;
+            }
+            
+            geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            geometry.setAttribute('aTarget', new THREE.BufferAttribute(targets, 3));
+            geometry.setAttribute('aColor', new THREE.BufferAttribute(colors, 3));
+            geometry.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+            geometry.setAttribute('aIndex', new THREE.BufferAttribute(indices, 1));
+            
+            const material = new THREE.ShaderMaterial({
+                uniforms: {
+                    uTime: { value: 0 },
+                    uSize: { value: particleSize },
+                    uMouse3D: { value: new THREE.Vector3(0, 0, 0) },
+                    uMouseStrength: { value: 0 },
+                    uTransition: { value: 0 },
+                    uClickTime: { value: 0 }
+                },
+                vertexShader: document.getElementById('vertexShader').textContent,
+                fragmentShader: document.getElementById('fragmentShader').textContent,
+                transparent: true,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
+            });
+            
+            particles = new THREE.Points(geometry, material);
+            scene.add(particles);
+            
+            animateTransition(1);
+        }
+
+        function calculateShapePositions(targets, shape) {
+            for (let i = 0; i < PARTICLE_COUNT; i++) {
+                const i3 = i * 3;
+                const t = i / PARTICLE_COUNT;
+                
+                switch (shape) {
+                    case 'spiral':
+                        const angle = t * Math.PI * 12;
+                        const radius = t * 2.5;
+                        const height = (t - 0.5) * 4;
+                        targets[i3] = Math.cos(angle) * radius + (Math.random() - 0.5) * 0.1;
+                        targets[i3 + 1] = height + (Math.random() - 0.5) * 0.1;
+                        targets[i3 + 2] = Math.sin(angle) * radius + (Math.random() - 0.5) * 0.1;
+                        break;
+                        
+                    case 'galaxy':
+                        const arm = i % 4;
+                        const armAngle = arm * Math.PI * 0.5 + t * Math.PI * 4;
+                        const galaxyRadius = t * 3;
+                        const spread = t * t * 0.5;
+                        targets[i3] = Math.cos(armAngle) * galaxyRadius + (Math.random() - 0.5) * spread;
+                        targets[i3 + 1] = (Math.random() - 0.5) * 0.3 * (1 - t * 0.5);
+                        targets[i3 + 2] = Math.sin(armAngle) * galaxyRadius + (Math.random() - 0.5) * spread;
+                        break;
+                        
+                    case 'crystal':
+                        const phi = Math.acos(1 - 2 * t);
+                        const theta = Math.PI * (1 + Math.sqrt(5)) * i;
+                        const crystalRadius = 1.5 + Math.sin(t * Math.PI * 6) * 0.3;
+                        targets[i3] = crystalRadius * Math.sin(phi) * Math.cos(theta);
+                        targets[i3 + 1] = crystalRadius * Math.sin(phi) * Math.sin(theta) * 1.2;
+                        targets[i3 + 2] = crystalRadius * Math.cos(phi);
+                        break;
+                }
+            }
+        }
+
+        function applyColorTheme(colors, theme) {
+            const palette = colorThemes[theme];
+            for (let i = 0; i < PARTICLE_COUNT; i++) {
+                const i3 = i * 3;
+                const colorIndex = Math.floor(Math.random() * palette.length);
+                const color = palette[colorIndex];
+                colors[i3] = color.r;
+                colors[i3 + 1] = color.g;
+                colors[i3 + 2] = color.b;
+            }
+        }
+
+        function animateTransition(targetValue) {
+            const startValue = particles.material.uniforms.uTransition.value;
+            const duration = 1500;
+            const startTime = performance.now();
+            
+            function update() {
+                const elapsed = performance.now() - startTime;
+                const progress = Math.min(elapsed / duration, 1);
+                const eased = 1 - Math.pow(1 - progress, 3);
+                particles.material.uniforms.uTransition.value = startValue + (targetValue - startValue) * eased;
+                if (progress < 1) requestAnimationFrame(update);
+            }
+            update();
+        }
+
+        function changeShape(shape) {
+            if (shape === currentShape) return;
+            currentShape = shape;
+            
+            document.querySelectorAll('[data-shape]').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.shape === shape);
+            });
+            
+            const targets = particles.geometry.attributes.aTarget.array;
+            calculateShapePositions(targets, shape);
+            particles.geometry.attributes.aTarget.needsUpdate = true;
+        }
+
+        function changeColorTheme(theme) {
+            if (theme === currentTheme) return;
+            currentTheme = theme;
+            
+            document.querySelectorAll('[data-theme]').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.theme === theme);
+            });
+            
+            const colors = particles.geometry.attributes.aColor.array;
+            applyColorTheme(colors, theme);
+            particles.geometry.attributes.aColor.needsUpdate = true;
+        }
+
+        function resetMouseState() {
+            isMouseDown = false;
+        }
+        
+        function setupEventListeners() {
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+            
+            window.addEventListener('mousedown', (e) => {
+                if (e.button === 0) {
+                    isMouseDown = true;
+                    clickStartTime = performance.now() * 0.001;
+                    updateMousePosition(e);
+                }
+            });
+            
+            window.addEventListener('mouseup', (e) => {
+                if (e.button === 0) {
+                    resetMouseState();
+                }
+            });
+            
+            window.addEventListener('mouseleave', resetMouseState);
+            window.addEventListener('mouseout', resetMouseState);
+            
+            window.addEventListener('mousemove', (e) => {
+                updateMousePosition(e);
+            });
+            
+            window.addEventListener('touchstart', (e) => {
+                isMouseDown = true;
+                clickStartTime = performance.now() * 0.001;
+                updateMousePosition(e.touches[0]);
+            }, { passive: true });
+            
+            window.addEventListener('touchend', resetMouseState);
+            window.addEventListener('touchcancel', resetMouseState);
+            
+            window.addEventListener('touchmove', (e) => {
+                if (e.touches.length > 0) {
+                    updateMousePosition(e.touches[0]);
+                }
+            }, { passive: true });
+            
+            document.querySelectorAll('[data-shape]').forEach(btn => {
+                btn.addEventListener('click', () => changeShape(btn.dataset.shape));
+            });
+            
+            document.querySelectorAll('[data-theme]').forEach(btn => {
+                btn.addEventListener('click', () => changeColorTheme(btn.dataset.theme));
+            });
+            
+            const sizeSlider = document.getElementById('sizeSlider');
+            const sizeValue = document.getElementById('sizeValue');
+            sizeSlider.addEventListener('input', (e) => {
+                particleSize = parseFloat(e.target.value);
+                sizeValue.textContent = particleSize.toFixed(1);
+                particles.material.uniforms.uSize.value = particleSize;
+            });
+        }
+
+        function updateMousePosition(e) {
+            mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+        }
+
+        function updateHUD() {
+            document.getElementById('particleCount').textContent = PARTICLE_COUNT.toLocaleString();
+        }
+
+        function calculateFPS() {
+            frameCount++;
+            const now = performance.now();
+            if (now - lastTime >= 1000) {
+                document.getElementById('fps').textContent = frameCount + ' FPS';
+                frameCount = 0;
+                lastTime = now;
+            }
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            const time = performance.now() * 0.001;
+            const clickTime = isMouseDown ? Math.max(0, time - clickStartTime) : 0;
+            
+            updateMouse3D();
+            
+            particles.material.uniforms.uTime.value = time;
+            particles.material.uniforms.uMouse3D.value.copy(mouse3D);
+            particles.material.uniforms.uClickTime.value = clickTime;
+            
+            if (isMouseDown) {
+                mouseStrength = Math.min(mouseStrength + 0.08, 1);
+            } else {
+                mouseStrength = Math.max(mouseStrength - 0.05, 0);
+            }
+            particles.material.uniforms.uMouseStrength.value = mouseStrength;
+            
+            particles.rotation.y = time * 0.1;
+            particles.rotation.x = Math.sin(time * 0.05) * 0.1;
+            
+            calculateFPS();
+            
+            renderer.render(scene, camera);
+        }
+
+        init();
+    </script>
+</body>
+</html>
